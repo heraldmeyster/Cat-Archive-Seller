@@ -15,16 +15,18 @@ jobs:
       - name: Install MinGW and SDL2
         run: |
           sudo apt-get update
-          sudo apt-get install -y mingw-w64 curl unzip
-          VER="2.30.10"
-          URL="https://github.com"
-          curl -sL "$URL/download/release-$VER/SDL2-devel-$VER-mingw.zip" -o sdl2.zip
-          unzip -q sdl2.zip
+          sudo apt-get install -y mingw-w64 curl jq
+          API="https://github.com"
+          URL=$(curl -s "$API/tags/release-2.30.10" | \
+            jq -r '.assets[] | select(.name | endswith("-mingw.tar.gz")) | .browser_download_url')
+          curl -fL "$URL" -o sdl2.tar.gz
+          mkdir -p sdl2_pkg
+          tar -xzf sdl2.tar.gz -C sdl2_pkg --strip-components=1
 
       - name: Compile EXE
         run: |
           mkdir -p dist
-          SDL_DIR="SDL2-2.30.10/x86_64-w64-mingw32"
+          SDL_DIR="sdl2_pkg/x86_64-w64-mingw32"
           x86_64-w64-mingw32-g++ -std=c++17 -O2 \
             src/main.cpp -I"$SDL_DIR/include/SDL2" \
             -L"$SDL_DIR/lib" -lmingw32 -lSDL2main -lSDL2 \
