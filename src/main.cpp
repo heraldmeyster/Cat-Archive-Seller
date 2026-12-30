@@ -8,9 +8,7 @@ int main(int argc, char* argv[]) {
     (void)argv;
     std::srand((unsigned)std::time(nullptr));
 
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
-        return 1;
-    }
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) return 1;
 
     SDL_Window* win = SDL_CreateWindow(
         "CR: Cat Archive Seller",
@@ -28,17 +26,21 @@ int main(int argc, char* argv[]) {
     if (!ren) return 1;
 
     Game game;
-    bool running = true;
     Uint32 lastTick = SDL_GetTicks();
 
-    while (running) {
+    while (!game.d.quitReq) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_QUIT) running = false;
+            if (e.type == SDL_QUIT) game.d.quitReq = true;
+            if (e.type == SDL_MOUSEMOTION) {
+                game.d.mouseX = e.motion.x;
+                game.d.mouseY = e.motion.y;
+            }
+            if (e.type == SDL_MOUSEBUTTONDOWN &&
+                e.button.button == SDL_BUTTON_LEFT) {
+                game.shootAt(e.button.x, e.button.y);
+            }
             if (e.type == SDL_KEYDOWN && !e.key.repeat) {
-                if (e.key.keysym.sym == SDLK_ESCAPE) {
-                    running = false;
-                }
                 game.onKey(e.key.keysym.sym);
             }
         }
@@ -59,3 +61,4 @@ int main(int argc, char* argv[]) {
     SDL_Quit();
     return 0;
 }
+
