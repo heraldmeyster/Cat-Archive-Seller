@@ -35,7 +35,9 @@ struct GameData {
     State nextAfterDlg = State::STREET;
 
     float lpCursor = 0.0f, lpDir = 1.7f;
-    std::string safeSecret = "7391", safeInput = "", safeHint = "";
+    int safePins = 0;
+    float safeCur = 0.0f, safeDir = 2.0f;
+
     std::string casinoMsg = "СТАВКА $100: [SPACE] БРОСИТЬ КОСТИ";
     int lastRoll = 0;
 
@@ -56,11 +58,18 @@ inline void drawOverlays(SDL_Renderer* r, const GameData& g) {
         UI::fillRect(r, cx, 322, 10, 46, UI::COL_WHITE);
     } else if (g.st == State::SAFE) {
         UI::drawBox(r, 330, 220, 620, 250, UI::COL_PANEL, UI::COL_ORANGE);
-        UI::drawText(r, "ВЗЛОМ СЕЙФА (ЦИФРЫ 0-9 + ENTER)",
+        UI::drawText(r, "СЕЙФ: ВСКРОЙ 3 ШТИФТА НА [ПРОБЕЛ]",
                      385, 250, 2, UI::COL_ORANGE);
-        UI::drawText(r, g.safeHint, 385, 300, 2, UI::COL_WHITE);
-        UI::drawText(r, "КОД: [ " + g.safeInput + " ]",
-                     465, 360, 3, UI::COL_GREEN);
+        for (int i = 0; i < 3; ++i) {
+            SDL_Color pc = (i < g.safePins) ? UI::COL_GREEN : UI::COL_DIM;
+            UI::drawBox(r, 470 + i * 115, 295, 90, 34, {20,18,26,255}, pc);
+            UI::drawText(r, "ПИН " + std::to_string(i + 1),
+                         482 + i * 115, 305, 2, pc);
+        }
+        UI::fillRect(r, 390, 365, 500, 32, UI::COL_DIM);
+        UI::fillRect(r, 575, 365, 130, 32, UI::COL_GREEN);
+        int cx = 390 + (int)(g.safeCur * 490);
+        UI::fillRect(r, cx, 357, 10, 48, UI::COL_WHITE);
     } else if (g.st == State::CASINO) {
         UI::drawBox(r, 310, 210, 660, 280, UI::COL_PANEL, {240,190,45,255});
         UI::drawText(r, "КАЗИНО 'ЗОЛОТОЙ ЧЕРЕП' [ESC - ВЫЙТИ]",
@@ -84,3 +93,4 @@ inline void drawOverlays(SDL_Renderer* r, const GameData& g) {
                      150, 635, 2, UI::COL_ORANGE);
     }
 }
+
