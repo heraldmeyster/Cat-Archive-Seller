@@ -25,7 +25,7 @@ inline void initWorld(GameData& d) {
     };
     d.fires = {{680, 740}, {1520, 1440}, {2420, 740}};
     d.bums = {
-        {720, 740, "БОМЖ: КОД СЕЙФА НАЧИНАЕТСЯ НА ЦИФРУ ИЗ ПОДСКАЗКИ!"},
+        {720, 740, "БОМЖ: ЖМИ ПРОБЕЛ В ЗЕЛЁНОЙ ЗОНЕ 3 РАЗА И СЕЙФ ТВОЙ!"},
         {1560, 1440, "БОМЖ: В КАЗИНО ПОБЕДА НА 4, 5 И 6. УДАЧИ, КОТ!"},
         {2460, 740, "БОМЖ: НА ВОСТОКЕ ЕСТЬ СКЛАД С КРУТОЙ ШЛЯПОЙ!"}
     };
@@ -63,25 +63,11 @@ inline void interactStreet(GameData& d) {
     }
 }
 
-inline void handleSafeKey(GameData& d, SDL_Keycode k) {
-    if (k >= SDLK_0 && k <= SDLK_9 && d.safeInput.size() < 4)
-        d.safeInput += char('0' + (k - SDLK_0));
-    else if (k == SDLK_BACKSPACE && !d.safeInput.empty())
-        d.safeInput.pop_back();
-    else if (k == SDLK_RETURN && d.safeInput.size() == 4) {
-        if (d.safeInput == d.safeSecret) {
-            d.bossName = d.bldgs[d.curBldg].bossName;
-            d.bossHp = d.bossMaxHp = 120 + d.act * 45;
-            d.bx = 960; d.by = 360; d.px = 240; d.py = 360;
-            d.bullets.clear(); d.st = State::BOSS;
-        } else {
-            int hit = 0;
-            for (int i = 0; i < 4; ++i)
-                if (d.safeInput[i] == d.safeSecret[i]) hit++;
-            d.safeHint = "СОВПАЛО ПОЗИЦИЙ: " + std::to_string(hit);
-            d.safeInput = "";
-        }
-    }
+inline void startBoss(GameData& d) {
+    d.bossName = d.bldgs[d.curBldg].bossName;
+    d.bossHp = d.bossMaxHp = 120 + d.act * 45;
+    d.bx = 960; d.by = 360; d.px = 240; d.py = 360;
+    d.bullets.clear(); d.st = State::BOSS;
 }
 
 inline void finishBldg(GameData& d) {
