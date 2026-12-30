@@ -2,8 +2,10 @@
 #include <SDL.h>
 #include <vector>
 #include <string>
+#include <cmath>
 #include "ui_retro.hpp"
 #include "sprites.hpp"
+#include "menu.hpp"
 
 enum class State {
     TITLE, DIALOG, STREET, INTERIOR, LOCKPICK, SAFE, BOSS
@@ -21,7 +23,10 @@ struct GameData {
     State st = State::TITLE;
     int act = 1, hp = 100, cash = 0, wanted = 0, curShop = -1;
     float px = 140, py = 490, timeSec = 0, dashCd = 0;
-    bool flip = false, moving = false;
+    int mouseX = 640, mouseY = 360;
+    bool flip = false, moving = false, showWardrobe = false;
+    bool paused = false, menuHelp = false, quitReq = false;
+    int menuIdx = 0;
     bool hasCoat = false, hasBoots = false;
 
     float copX = 700, copDir = 1.0f;
@@ -40,59 +45,102 @@ struct GameData {
     std::vector<Bullet> bullets;
 };
 
-inline void drawWatermark(SDL_Renderer* r) {
-    // Фирменный бинарный бейдж CAESAR в правом верхнем углу
-    UI::fillRect(r, 1110, 4, 154, 14, {255, 102, 0, 45});
-    UI::drawText(r, "01000011 CAESAR", 1116, 7, 1, UI::COL_ORANGE);
-    // Полупрозрачная вотермарка внизу экрана
-    UI::drawText(r, "BY CAESAR REVERSE // @RECAESARVERSE",
-                 18, 698, 2, {255, 102, 0, 140});
+inline void drawRadar(SDL_Renderer* r, const GameData& g) {
+    int cx = 82, cy = 625, rad = 58;
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    for (int dy = -rad; dy <= rad; ++dy) {
+        int span = (int)std::sqrt((float)(rad * rad - dy * dy));
+        UI::setCol(r, {18, 22, 28, 230});
+        SDL_RenderDrawLine(r, cx - span, cy + dy, cx + span, cy + dy);
+    }
+    UI::fillRect(r, cx - 46, cy - 8, 92, 16, {55, 58, 65, 255});
+    for (size_t i = 0; i < g.shops.size(); ++i) {
+        int sx = cx - 42 + (int)((g.shops[i].x / 1280.0f) * 84);
+        SDL_Color sc = g.shops[i].robbed ? UI::COL_DIM : UI::COL_GREEN;
+        UI::fillRect(r, sx, cy - 24, 10, 10, sc);
+    }
+    int rx = cx - 45 + (int)((g.px / 1280.0f) * 90);
+    int ry = cy - 35 + (int)((g.py / 720.0f) * 70);
+    UI::fillRect(r, rx - 3, ry - 3, 6, 6, UI::COL_ORANGE);
+
+    UI::setCol(r, UI::COL_CYAN);
+    for (int a = 0; a < 360; a += 3) {
+        float ang = a * 3.14159f / 180.0f;
+        SDL_RenderDrawPoint(r, cx + (int)(std::cos(ang) * rad),
+                            cy + (int)(std::sin(ang) * rad));
+    }
+    UI::drawBox(r, cx - 10, cy - rad - 8, 20, 18,
+                UI::COL_BG, UI::COL_WHITE);
+    UI::drawText(r, "N", cx - 5, cy - rad - 5, 2, UI::COL_WHITE);
 }
 
 inline void drawCtwHud(SDL_Renderer* r, const GameData& g) {
-    UI::drawBox(r, 16, 20, 310, 56, UI::COL_PANEL, UI::COL_ORANGE);
-    UI::drawText(r, "АКТ " + std::to_string(g.act) + " // СТИЧ-КРИК",
-                 28, 28, 2, UI::COL_ORANGE);
-    std::string gear = "ШМОТ: ";
-    if (g.hasCoat) gear += "[ПЛАЩ] ";
-    if (g.hasBoots) gear += "[ТАБИ]";
-    if (!g.hasCoat && !g.hasBoots) gear += "НЕТ";
-    UI::drawText(r, gear, 28, 52, 2, UI::COL_CYAN);
+    UI::fillRect(r, 1015, 4, 249, 16, {255, 102, 0, 50});
+    UI::drawText(r, "01000011 CAESAR // 02:40",
+                 1022, 8, 1, UI::COL_ORANGE);
 
-    UI::drawBox(r, 930, 20, 334, 72, UI::COL_PANEL, UI::COL_ORANGE);
+    UI::drawBox(r, 16, 22, 330, 54, UI::COL_PANEL, UI::COL_ORANGE);
+    UI::drawText(r, "АКТ " + std::to_string(g.act) + " // [ESC] МЕНЮ",
+                 28, 30, 2, UI::COL_ORANGE);
+    UI::drawText(r, "[TAB] ГАРДЕРОБ  [ЛКМ] ОГОНЬ",
+                 28, 52, 2, UI::COL_CYAN);
+
+    UI::drawBox(r, 930, 22, 334, 72, UI::COL_PANEL, UI::COL_ORANGE);
     UI::drawText(r, "$" + std::to_string(g.cash),
-                 946, 28, 3, UI::COL_GREEN);
+                 946, 30, 3, UI::COL_GREEN);
 
     int hearts = (g.hp + 19) / 20;
     for (int i = 0; i < 5; ++i) {
         SDL_Color hc = (i < hearts) ? UI::COL_RED : UI::COL_DIM;
-        UI::fillRect(r, 946 + i * 24, 60, 18, 16, hc);
+        UI::fillRect(r, 946 + i * 24, 62, 18, 16, hc);
     }
     for (int i = 0; i < 3; ++i) {
         SDL_Color sc = (i < g.wanted) ? UI::COL_ORANGE : UI::COL_DIM;
-        UI::drawText(r, "*", 1080 + i * 18, 30, 2, sc);
+        UI::drawText(r, "*", 1080 + i * 18, 32, 2, sc);
     }
-    UI::drawBox(r, 1155, 28, 96, 54, {15, 25, 18, 255}, UI::COL_GREEN);
-    UI::drawText(r, "КЛИНКИ", 1167, 48, 2, UI::COL_GREEN);
-    drawWatermark(r);
+    UI::drawBox(r, 1155, 30, 96, 54, {15, 25, 18, 255}, UI::COL_GREEN);
+    UI::drawText(r, "КЛИНКИ", 1167, 50, 2, UI::COL_GREEN);
+
+    drawRadar(r, g);
+    UI::drawText(r, "BY CAESAR REVERSE // @RECAESARVERSE",
+                 160, 698, 2, {255, 102, 0, 145});
+}
+
+inline void drawWardrobeMenu(SDL_Renderer* r, const GameData& g) {
+    UI::drawBox(r, 310, 140, 660, 430, UI::COL_PANEL, UI::COL_ORANGE);
+    UI::drawText(r, "АРХИВНЫЙ ГАРДЕРОБ КОТА [TAB - ЗАКРЫТЬ]",
+                 345, 165, 2, UI::COL_ORANGE);
+
+    UI::drawBox(r, 340, 210, 600, 75, {24, 22, 30, 255},
+                g.hasCoat ? UI::COL_GREEN : UI::COL_DIM);
+    UI::drawText(r, g.hasCoat ? "1. ПЛАЩ UNDERPAW (+СКОРОСТЬ БЕГА)"
+                              : "1. [ЗАБЛОКИРОВАНО - СТАРЫЙ БАРХАТ]",
+                 360, 238, 2, g.hasCoat ? UI::COL_WHITE : UI::COL_DIM);
+
+    UI::drawBox(r, 340, 300, 600, 75, {24, 22, 30, 255},
+                g.hasBoots ? UI::COL_GREEN : UI::COL_DIM);
+    UI::drawText(r, g.hasBoots ? "2. САПОГИ 0-23 TABI (-40% УРОНА)"
+                               : "2. [ЗАБЛОКИРОВАНО - ТЁМНЫЙ АРХИВ]",
+                 360, 328, 2, g.hasBoots ? UI::COL_WHITE : UI::COL_DIM);
+
+    UI::drawBox(r, 340, 390, 600, 75, {24, 22, 30, 255}, UI::COL_CYAN);
+    UI::drawText(r, "НАЖМИ [H] ЧТОБЫ ВОССТАНОВИТЬ HP ЗА $200",
+                 360, 418, 2, UI::COL_CYAN);
 }
 
 inline void renderScene(SDL_Renderer* r, const GameData& g) {
     UI::fillRect(r, 0, 0, 1280, 720, UI::COL_BG);
 
     if (g.st == State::TITLE) {
-        UI::drawBox(r, 220, 150, 840, 400,
-                    UI::COL_PANEL, UI::COL_ORANGE);
-        UI::drawText(r, "CR: CAT ARCHIVE SELLER",
-                     310, 200, 4, UI::COL_ORANGE);
-        UI::drawText(r, "НОЧНОЙ СТИЧ-КРИК // BY CAESAR REVERSE",
-                     310, 265, 2, UI::COL_WHITE);
-        UI::drawText(r, "WASD: ХОДЬБА | SHIFT: РЫВОК | E: ВХОД",
-                     320, 315, 2, UI::COL_CYAN);
-        UI::drawText(r, "НАЖМИ [ENTER] ЧТОБЫ НАЧАТЬ РЕЙД",
-                     340, 455, 3, UI::COL_GREEN);
-        Sprites::drawCat(r, 605, 355, 4, false, g.timeSec, true);
-        drawWatermark(r);
+        Sprites::drawStreetMap(r, g.timeSec);
+        for (size_t i = 0; i < g.shops.size(); ++i) {
+            Sprites::drawShopBuilding(r, g.shops[i].x, g.shops[i].y,
+                                      g.shops[i].name, false, i == 0,
+                                      g.timeSec);
+        }
+        for (const auto& c : g.cars)
+            Sprites::drawCar(r, c.x, c.y, c.spd > 0, c.col);
+        Menu::drawMainOrPause(r, false, g.menuIdx, g.menuHelp, g.timeSec);
         return;
     }
 
@@ -110,31 +158,37 @@ inline void renderScene(SDL_Renderer* r, const GameData& g) {
         for (size_t i = 0; i < g.shops.size(); ++i) {
             bool actShop = ((int)i == g.act - 1);
             Sprites::drawShopBuilding(r, g.shops[i].x, g.shops[i].y,
-                                      g.shops[i].name,
-                                      g.shops[i].robbed, actShop);
+                                      g.shops[i].name, g.shops[i].robbed,
+                                      actShop, g.timeSec);
         }
         for (const auto& c : g.cars)
             Sprites::drawCar(r, c.x, c.y, c.spd > 0, c.col);
 
-        Sprites::drawCop(r, (int)g.copX, 495, 4, g.copDir > 0);
+        Sprites::drawCop(r, (int)g.copX, 480, 3, g.copDir > 0);
         if (g.act == 1)
-            Sprites::drawDon(r, 380, 215, 4, g.timeSec);
+            Sprites::drawDon(r, 380, 200, 3, g.timeSec);
     }
 
     if (g.act == 3)
-        Sprites::drawSilas(r, (int)g.px - 52, (int)g.py + 8, 4);
-    Sprites::drawCat(r, (int)g.px, (int)g.py, 4,
+        Sprites::drawSilas(r, (int)g.px - 48, (int)g.py + 8, 3);
+    Sprites::drawCat(r, (int)g.px, (int)g.py, 3,
                      g.flip, g.timeSec, g.moving);
 
     if (g.st == State::BOSS) {
+        UI::setCol(r, {255, 102, 0, 120});
+        SDL_RenderDrawLine(r, (int)g.px + 30, (int)g.py + 30,
+                           g.mouseX, g.mouseY);
+        UI::drawBox(r, g.mouseX - 8, g.mouseY - 8, 16, 16,
+                    {0,0,0,0}, UI::COL_ORANGE);
+
         if (g.act == 3)
-            Sprites::drawDon(r, (int)g.bx, (int)g.by, 5, g.timeSec);
+            Sprites::drawDon(r, (int)g.bx, (int)g.by, 4, g.timeSec);
         else
-            Sprites::drawCop(r, (int)g.bx, (int)g.by, 5, false);
+            Sprites::drawCop(r, (int)g.bx, (int)g.by, 4, false);
 
         for (const auto& b : g.bullets) {
             SDL_Color bc = b.fromPlayer ? UI::COL_ORANGE : UI::COL_RED;
-            UI::fillRect(r, (int)b.x, (int)b.y, 14, 6, bc);
+            UI::fillRect(r, (int)b.x, (int)b.y, 12, 6, bc);
         }
         UI::drawBox(r, 400, 102, 480, 32, UI::COL_PANEL, UI::COL_RED);
         int bw = (472 * g.bossHp) / g.bossMaxHp;
@@ -144,7 +198,11 @@ inline void renderScene(SDL_Renderer* r, const GameData& g) {
 
     drawCtwHud(r, g);
 
-    if (g.st == State::LOCKPICK) {
+    if (g.paused) {
+        Menu::drawMainOrPause(r, true, g.menuIdx, g.menuHelp, g.timeSec);
+    } else if (g.showWardrobe) {
+        drawWardrobeMenu(r, g);
+    } else if (g.st == State::LOCKPICK) {
         UI::drawBox(r, 340, 240, 600, 200,
                     UI::COL_PANEL, UI::COL_ORANGE);
         UI::drawText(r, "ВЗЛОМ ЗАМКА: ЖМИ [ПРОБЕЛ] В ЗЕЛЁНОЙ ЗОНЕ",
@@ -170,5 +228,6 @@ inline void renderScene(SDL_Renderer* r, const GameData& g) {
                      150, 635, 2, UI::COL_ORANGE);
     }
 }
+
 
 
