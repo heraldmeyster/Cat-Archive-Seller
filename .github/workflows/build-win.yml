@@ -15,11 +15,10 @@ jobs:
       - name: Install MinGW and SDL2
         run: |
           sudo apt-get update
-          sudo apt-get install -y mingw-w64 curl jq
-          API="https://github.com"
-          URL=$(curl -s "$API/tags/release-2.30.10" | \
-            jq -r '.assets[] | select(.name | endswith("-mingw.tar.gz")) | .browser_download_url')
-          curl -fL "$URL" -o sdl2.tar.gz
+          sudo apt-get install -y mingw-w64 curl
+          REPO="https://github.com"
+          FILE="release-2.30.10/SDL2-devel-2.30.10-mingw.tar.gz"
+          curl -fL "$REPO/$FILE" -o sdl2.tar.gz
           mkdir -p sdl2_pkg
           tar -xzf sdl2.tar.gz -C sdl2_pkg --strip-components=1
 
@@ -39,3 +38,4 @@ jobs:
         with:
           name: CatArchiveSeller-Win64
           path: dist/
+
