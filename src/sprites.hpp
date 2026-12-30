@@ -1,226 +1,192 @@
 #pragma once
-#include <SDL.h>
-#include <cmath>
-#include <cstdint>
-#include "ui_retro.hpp"
+#include <algorithm>
+#include "world_gfx.hpp"
 
 namespace Sprites {
 
-inline void drawGlow(SDL_Renderer* r, int cx, int cy,
-                     int rad, SDL_Color col) {
+inline void drawPill(SDL_Renderer* r, int x, int y, int w, int h,
+                     SDL_Color fill, SDL_Color rim) {
+    UI::fillRect(r, x + 1, y, w - 2, h, fill);
+    UI::fillRect(r, x, y + 1, w, h - 2, fill);
+    UI::setCol(r, rim);
+    SDL_RenderDrawLine(r, x + 1, y, x + w - 2, y);
+    SDL_RenderDrawLine(r, x + 1, y + h - 1, x + w - 2, y + h - 1);
+    SDL_RenderDrawLine(r, x, y + 1, x, y + h - 2);
+    SDL_RenderDrawLine(r, x + w - 1, y + 1, x + w - 1, y + h - 2);
+}
+
+inline void drawShadow(SDL_Renderer* r, int cx, int cy, int rx, int ry) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-    for (int step = 4; step >= 1; --step) {
-        int curR = (rad * step) / 4;
-        uint8_t a = (uint8_t)(col.a / (step * 1.5f));
-        UI::setCol(r, {col.r, col.g, col.b, a});
-        for (int dy = -curR; dy <= curR; dy += 3) {
-            int span = (int)std::sqrt((float)(curR * curR - dy * dy));
-            SDL_RenderDrawLine(r, cx - span, cy + dy,
-                               cx + span, cy + dy);
-        }
-    }
-}
-
-inline void drawStreetMap(SDL_Renderer* r, float timeSec) {
-    // Тротуары (верх и низ)
-    UI::fillRect(r, 0, 75, 1280, 175, {42, 32, 26, 255});
-    UI::fillRect(r, 0, 560, 1280, 160, {42, 32, 26, 255});
-    for (int x = 0; x < 1280; x += 32) {
-        UI::fillRect(r, x, 75, 2, 175, {28, 20, 16, 255});
-        UI::fillRect(r, x, 560, 2, 160, {28, 20, 16, 255});
-    }
-    // Бордюры
-    UI::fillRect(r, 0, 246, 1280, 6, {180, 110, 30, 255});
-    UI::fillRect(r, 0, 556, 1280, 6, {180, 110, 30, 255});
-
-    // Дорога (2 полосы + разделитель как в GTA CTW)
-    UI::fillRect(r, 0, 252, 1280, 136, {24, 24, 28, 255});
-    UI::fillRect(r, 0, 388, 1280, 32, {34, 42, 26, 255});
-    UI::fillRect(r, 0, 420, 1280, 136, {24, 24, 28, 255});
-
-    // Прерывистая разметка
-    for (int x = 20; x < 1280; x += 90) {
-        UI::fillRect(r, x, 318, 44, 4, {150, 130, 90, 160});
-        UI::fillRect(r, x, 486, 44, 4, {150, 130, 90, 160});
-    }
-
-    // Уличные фонари с длинными тенями и светом
-    int poles[3] = {240, 640, 1040};
-    for (int px : poles) {
-        UI::fillRect(r, px - 6, 396, 55, 6, {8, 8, 10, 150});
-        UI::fillRect(r, px, 355, 6, 46, {18, 18, 22, 255});
-        UI::fillRect(r, px - 4, 350, 14, 8, {255, 102, 0, 255});
-        float pulse = 1.0f + 0.05f * std::sin(timeSec * 4.0f + px);
-        drawGlow(r, px + 3, 356, (int)(95 * pulse), {255, 102, 0, 85});
-    }
-}
-
-inline void drawShopBuilding(SDL_Renderer* r, int x, int y,
-                             const std::string& title,
-                             bool robbed, bool active) {
-    int bx = x - 95, by = y - 115, bw = 190, bh = 115;
-    // Тень здания
-    UI::fillRect(r, bx + 10, by + 12, bw, bh, {0, 0, 0, 130});
-    // Стена и 2.5D крыша
-    UI::fillRect(r, bx, by, bw, bh, {34, 28, 38, 255});
-    UI::fillRect(r, bx + 6, by + 6, bw - 12, 62, {22, 18, 26, 255});
-    SDL_Color neon = robbed ? UI::COL_DIM :
-                     (active ? UI::COL_ORANGE : UI::COL_CYAN);
-    UI::drawBox(r, bx, by, bw, bh, {0, 0, 0, 0}, neon);
-
-    // Светящиеся витрины с манекенами
-    SDL_Color winCol = robbed ? SDL_Color{25, 25, 30, 255}
-                              : SDL_Color{255, 130, 30, 190};
-    UI::fillRect(r, bx + 16, by + 76, 52, 28, winCol);
-    UI::fillRect(r, bx + 122, by + 76, 52, 28, winCol);
-    // Дверь по центру
-    UI::fillRect(r, bx + 80, by + 74, 30, 41, {16, 14, 18, 255});
-
-    // Неоновая вывеска на крыше
-    UI::drawBox(r, bx + 14, by + 16, bw - 28, 34,
-                {14, 12, 18, 245}, neon);
-    UI::drawText(r, title, bx + 24, by + 26, 2, neon);
-}
-
-inline void drawCar(SDL_Renderer* r, float fx, float fy,
-                    bool right, SDL_Color body) {
-    int x = (int)fx, y = (int)fy;
-    UI::fillRect(r, x + 6, y + 8, 96, 46, {0, 0, 0, 140});
-    UI::fillRect(r, x, y, 96, 44, body);
-    // Крыша и лобовое стекло (вид сверху как в GTA CTW)
-    UI::fillRect(r, x + 20, y + 5, 52, 34,
-                 {(uint8_t)(body.r + 25), (uint8_t)(body.g + 25),
-                  (uint8_t)(body.b + 25), 255});
-    int glassX = right ? (x + 62) : (x + 16);
-    UI::fillRect(r, glassX, y + 7, 14, 30, {25, 35, 48, 255});
-    // Свет фар
-    int lightX = right ? (x + 115) : (x - 20);
-    drawGlow(r, lightX, y + 22, 36, {255, 200, 110, 95});
-}
-
-inline SDL_Color mapPixel(char ch) {
-    switch (ch) {
-        case 'B': return {16, 16, 20, 255};
-        case 'H': return {58, 36, 24, 255};
-        case 'R': return {255, 102, 0, 255};
-        case 'C': return {40, 44, 54, 255};
-        case 'L': return {80, 85, 100, 255};
-        case 'S': return {215, 178, 142, 255};
-        case 'G': return {140, 145, 160, 255};
-        case 'W': return {240, 240, 245, 255};
-        case 'D': return {110, 24, 28, 255};
-        case 'P': return {32, 58, 110, 255};
-        default:  return {0, 0, 0, 0};
-    }
-}
-
-inline void drawChar(SDL_Renderer* r, const char* art[16],
-                     int x, int y, int sc, bool flip, int sway) {
-    UI::fillRect(r, x + 2 * sc, y + 14 * sc,
-                 12 * sc, 3 * sc, {0, 0, 0, 130});
-    for (int row = 0; row < 16; ++row) {
-        int sh = (row >= 8 && row <= 13) ? sway : 0;
-        for (int col = 0; col < 16; ++col) {
-            char ch = art[row][flip ? (15 - col) : col];
-            if (ch == '.') continue;
-            UI::fillRect(r, x + (col + sh) * sc,
-                         y + row * sc, sc, sc, mapPixel(ch));
-        }
+    for (int dy = -ry; dy <= ry; ++dy) {
+        float norm = (float)dy / ry;
+        float val = std::max(0.0f, 1.0f - norm * norm);
+        int span = (int)(rx * std::sqrt(val));
+        UI::setCol(r, {6, 5, 10, 145});
+        SDL_RenderDrawLine(r, cx - span, cy + dy, cx + span, cy + dy);
     }
 }
 
 inline void drawCat(SDL_Renderer* r, int x, int y,
                     int sc, bool flip, float t, bool mov) {
-    static const char* art[16] = {
-        "....HHHHHH......",
-        "..HHHHHHHHHH....",
-        "...B.BBBB.B.....",
-        "...BRBBBBRB.....",
-        "....BBBBBB......",
-        "...LCCCCCCL.....",
-        "..LCCCCCCCCL....",
-        "..CCCCCCCCCC....",
-        "..CCCCCCCCCC....",
-        ".CCCCCCCCCCCC...",
-        ".CCCCCCCCCCCC...",
-        ".CCCCCCCCCCCC...",
-        "..CC..CC..CC....",
-        "..CC..CC..CC....",
-        "...BB....BB.....",
-        "...BB....BB....."
-    };
-    int sway = mov ? (int)(std::sin(t * 15.0f) * 1.5f) : 0;
-    drawChar(r, art, x, y, sc, flip, sway);
+    float s = sc / 3.0f;
+    int cx = x + (int)(30 * s), cy = y + (int)(32 * s);
+    int dir = flip ? -1 : 1;
+    float walk = mov ? std::sin(t * 14.0f) : 0.0f;
+    int bob = mov ? (int)(std::abs(std::cos(t * 14.0f)) * 3 * s) : 0;
+
+    drawShadow(r, cx, y + (int)(66 * s), (int)(22 * s), (int)(7 * s));
+
+    int tx = cx - dir * (int)(16 * s);
+    int ty = cy + (int)(14 * s) + (int)(walk * 4 * s);
+    drawPill(r, tx - (int)(6 * s), ty, (int)(12 * s), (int)(5 * s),
+             {22, 22, 28, 255}, {10, 10, 12, 255});
+
+    int lLeg = (int)(walk * 6 * s), rLeg = -(int)(walk * 6 * s);
+    drawPill(r, cx - (int)(10 * s), cy + (int)(16 * s) + lLeg,
+             (int)(8 * s), (int)(18 * s),
+             {26, 26, 32, 255}, {10, 10, 14, 255});
+    drawPill(r, cx + (int)(2 * s), cy + (int)(16 * s) + rLeg,
+             (int)(8 * s), (int)(18 * s),
+             {26, 26, 32, 255}, {10, 10, 14, 255});
+
+    int coatY = cy - (int)(4 * s) - bob;
+    int sway = (int)(walk * 3 * s);
+    drawPill(r, cx - (int)(16 * s) + sway, coatY,
+             (int)(32 * s), (int)(30 * s),
+             {42, 46, 58, 255}, {12, 12, 16, 255});
+    UI::fillRect(r, cx - (int)(13 * s) + sway, coatY + (int)(2 * s),
+                 (int)(10 * s), (int)(24 * s), {64, 70, 88, 255});
+    drawPill(r, cx - (int)(11 * s), coatY - (int)(2 * s),
+             (int)(22 * s), (int)(9 * s),
+             {85, 92, 112, 255}, {14, 14, 18, 255});
+    UI::fillRect(r, cx + dir * (int)(5 * s), coatY + (int)(8 * s),
+                 (int)(4 * s), (int)(6 * s), UI::COL_ORANGE);
+
+    int headY = coatY - (int)(16 * s);
+    drawPill(r, cx - (int)(11 * s), headY,
+             (int)(22 * s), (int)(18 * s),
+             {22, 22, 28, 255}, {8, 8, 10, 255});
+    int ex = cx + dir * (int)(3 * s);
+    UI::fillRect(r, ex - (int)(5 * s), headY + (int)(7 * s),
+                 (int)(4 * s), (int)(3 * s), UI::COL_ORANGE);
+    UI::fillRect(r, ex + (int)(2 * s), headY + (int)(7 * s),
+                 (int)(4 * s), (int)(3 * s), UI::COL_ORANGE);
+
+    int hatY = headY - (int)(8 * s);
+    drawPill(r, cx - (int)(20 * s), hatY + (int)(6 * s),
+             (int)(40 * s), (int)(6 * s),
+             {56, 34, 22, 255}, {16, 10, 8, 255});
+    drawPill(r, cx - (int)(12 * s), hatY - (int)(4 * s),
+             (int)(24 * s), (int)(12 * s),
+             {76, 46, 30, 255}, {16, 10, 8, 255});
+    UI::fillRect(r, cx - (int)(11 * s), hatY + (int)(4 * s),
+                 (int)(22 * s), (int)(2 * s), UI::COL_ORANGE);
 }
 
 inline void drawDon(SDL_Renderer* r, int x, int y, int sc, float t) {
-    static const char* art[16] = {
-        "...HHHHHHHH.....",
-        ".HHHHHHHHHHHH...",
-        "...SSSSSSSS.....",
-        "...SBSSSSBS.....",
-        "...SSSSSSSS.....",
-        "....SSRR........",
-        "..DDDDDDDDDD....",
-        ".DDDDWWWWDDDD...",
-        ".DDDDWWWWDDDD...",
-        ".DDDDDDDDDDDD...",
-        "..DDDDDDDDDD....",
-        "...BB....BB.....",
-        "...BB....BB.....",
-        "..HHH....HHH....",
-        "..HHH....HHH....",
-        "................"
-    };
-    drawChar(r, art, x, y, sc, false, 0);
-    int sy = y + 4 * sc - (int)std::fmod(t * 16.0f, 14.0f);
-    UI::fillRect(r, x + 7 * sc, sy, sc, sc, {200, 200, 210, 150});
+    float s = sc / 3.0f;
+    int cx = x + (int)(30 * s), cy = y + (int)(32 * s);
+    drawShadow(r, cx, y + (int)(66 * s), (int)(25 * s), (int)(8 * s));
+
+    drawPill(r, cx - (int)(11 * s), cy + (int)(16 * s),
+             (int)(9 * s), (int)(18 * s),
+             {28, 24, 28, 255}, {10, 10, 12, 255});
+    drawPill(r, cx + (int)(2 * s), cy + (int)(16 * s),
+             (int)(9 * s), (int)(18 * s),
+             {28, 24, 28, 255}, {10, 10, 12, 255});
+
+    int bodyY = cy - (int)(6 * s);
+    drawPill(r, cx - (int)(19 * s), bodyY,
+             (int)(38 * s), (int)(28 * s),
+             {120, 24, 32, 255}, {18, 8, 10, 255});
+    UI::fillRect(r, cx - (int)(16 * s), bodyY + (int)(2 * s),
+                 (int)(10 * s), (int)(22 * s), {155, 36, 46, 255});
+    UI::fillRect(r, cx - (int)(5 * s), bodyY + (int)(2 * s),
+                 (int)(10 * s), (int)(16 * s), {235, 235, 240, 255});
+    UI::fillRect(r, cx - (int)(2 * s), bodyY + (int)(4 * s),
+                 (int)(4 * s), (int)(13 * s), {30, 30, 35, 255});
+
+    int headY = bodyY - (int)(16 * s);
+    drawPill(r, cx - (int)(11 * s), headY,
+             (int)(22 * s), (int)(17 * s),
+             {215, 175, 140, 255}, {20, 14, 12, 255});
+    drawPill(r, cx - (int)(19 * s), headY - (int)(2 * s),
+             (int)(38 * s), (int)(5 * s),
+             {48, 32, 24, 255}, {12, 8, 8, 255});
+    drawPill(r, cx - (int)(12 * s), headY - (int)(10 * s),
+             (int)(24 * s), (int)(10 * s),
+             {68, 44, 32, 255}, {12, 8, 8, 255});
+
+    int cigX = cx + (int)(6 * s), cigY = headY + (int)(11 * s);
+    UI::fillRect(r, cigX, cigY, (int)(10 * s), (int)(3 * s),
+                 {90, 55, 35, 255});
+    UI::fillRect(r, cigX + (int)(8 * s), cigY, (int)(3 * s), (int)(3 * s),
+                 UI::COL_ORANGE);
+    int sy = cigY - (int)std::fmod(t * 20.0f, 22.0f);
+    UI::fillRect(r, cigX + (int)(9 * s), sy, (int)(4 * s), (int)(4 * s),
+                 {200, 200, 215, 140});
 }
 
 inline void drawSilas(SDL_Renderer* r, int x, int y, int sc) {
-    static const char* art[16] = {
-        "....WWWWWW......",
-        "...WWWWWWWW.....",
-        "...GGGGGGGG.....",
-        "...GRG..GRG.....",
-        "....SSSSSS......",
-        "...CCCCCCCC.....",
-        "..CCCCCCCCCC....",
-        "..CCCCCCCCCC....",
-        "..CCCCCCCCCC....",
-        "...CCCCCCCC.....",
-        "...CC....CC.....",
-        "...CC....CC.....",
-        "...BB....BB.....",
-        "..WWW....WWW....",
-        "..WWW....WWW....",
-        "................"
-    };
-    drawChar(r, art, x, y, sc, false, 0);
+    float s = sc / 3.0f;
+    int cx = x + (int)(30 * s), cy = y + (int)(32 * s);
+    drawShadow(r, cx, y + (int)(66 * s), (int)(20 * s), (int)(7 * s));
+
+    drawPill(r, cx - (int)(10 * s), cy + (int)(24 * s),
+             (int)(9 * s), (int)(10 * s),
+             {240, 240, 245, 255}, {20, 20, 25, 255});
+    drawPill(r, cx + (int)(2 * s), cy + (int)(24 * s),
+             (int)(9 * s), (int)(10 * s),
+             {240, 240, 245, 255}, {20, 20, 25, 255});
+
+    int bodyY = cy - (int)(5 * s);
+    drawPill(r, cx - (int)(15 * s), bodyY,
+             (int)(30 * s), (int)(30 * s),
+             {38, 42, 52, 255}, {12, 12, 16, 255});
+    UI::fillRect(r, cx - (int)(12 * s), bodyY + (int)(2 * s),
+                 (int)(8 * s), (int)(24 * s), {60, 66, 82, 255});
+
+    int headY = bodyY - (int)(16 * s);
+    drawPill(r, cx - (int)(10 * s), headY,
+             (int)(20 * s), (int)(17 * s),
+             {218, 180, 145, 255}, {18, 14, 12, 255});
+    drawPill(r, cx - (int)(12 * s), headY - (int)(5 * s),
+             (int)(24 * s), (int)(9 * s),
+             {238, 240, 245, 255}, {30, 30, 36, 255});
+    drawPill(r, cx - (int)(11 * s), headY + (int)(4 * s),
+             (int)(22 * s), (int)(6 * s),
+             {20, 22, 28, 255}, UI::COL_ORANGE);
 }
 
 inline void drawCop(SDL_Renderer* r, int x, int y, int sc, bool right) {
-    static const char* art[16] = {
-        "....PPPPPP......",
-        "...PPPPPPPP.....",
-        "....SSSSSS......",
-        "...SBSSSSBS.....",
-        "....SSSSSS......",
-        "..PPPPPPPPPP....",
-        ".PPPPPRPPPPPP...",
-        ".PPPPPPPPPPPP...",
-        "..PPPPPPPPPP....",
-        "...PP....PP.....",
-        "...PP....PP.....",
-        "...BB....BB.....",
-        "..BBB....BBB....",
-        "................",
-        "................",
-        "................"
-    };
-    int lx = right ? (x + 70) : (x - 40);
-    drawGlow(r, lx, y + 25, 48, {255, 220, 130, 80});
-    drawChar(r, art, x, y, sc, !right, 0);
+    float s = sc / 3.0f;
+    int cx = x + (int)(30 * s), cy = y + (int)(32 * s);
+    drawGlow(r, right ? (cx + (int)(45 * s)) : (cx - (int)(45 * s)),
+             cy, (int)(50 * s), {255, 225, 130, 80});
+    drawShadow(r, cx, y + (int)(66 * s), (int)(21 * s), (int)(7 * s));
+
+    drawPill(r, cx - (int)(10 * s), cy + (int)(16 * s),
+             (int)(8 * s), (int)(18 * s),
+             {22, 34, 64, 255}, {10, 12, 18, 255});
+    drawPill(r, cx + (int)(2 * s), cy + (int)(16 * s),
+             (int)(8 * s), (int)(18 * s),
+             {22, 34, 64, 255}, {10, 12, 18, 255});
+
+    int bodyY = cy - (int)(5 * s);
+    drawPill(r, cx - (int)(16 * s), bodyY,
+             (int)(32 * s), (int)(24 * s),
+             {34, 62, 118, 255}, {12, 16, 28, 255});
+    UI::fillRect(r, cx + (int)(4 * s), bodyY + (int)(5 * s),
+                 (int)(5 * s), (int)(5 * s), UI::COL_ORANGE);
+
+    int headY = bodyY - (int)(15 * s);
+    drawPill(r, cx - (int)(10 * s), headY,
+             (int)(20 * s), (int)(16 * s),
+             {215, 175, 140, 255}, {18, 14, 12, 255});
+    drawPill(r, cx - (int)(12 * s), headY - (int)(5 * s),
+             (int)(24 * s), (int)(7 * s),
+             {28, 52, 102, 255}, {10, 14, 24, 255});
 }
 
 } // namespace Sprites
+
