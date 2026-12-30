@@ -6,122 +6,164 @@
 #include "sprites.hpp"
 
 enum class State {
-    TITLE, DIALOG, STREET, LOCKPICK, SAFE, BOSS
+    TITLE, DIALOG, STREET, INTERIOR, LOCKPICK, SAFE, BOSS
 };
 
-struct Bullet {
-    float x, y, vx, vy;
-    bool fromPlayer;
-};
-
+struct Bullet { float x, y, vx, vy; bool fromPlayer; };
+struct Car { float x, y, spd; SDL_Color col; };
 struct Shop {
-    std::string name, item;
+    std::string name, loot, bossName;
     int x, y;
     bool robbed;
 };
 
 struct GameData {
     State st = State::TITLE;
-    int act = 1, hp = 100, cash = 0, curShop = -1;
-    float px = 180, py = 470, timeSec = 0;
+    int act = 1, hp = 100, cash = 0, wanted = 0, curShop = -1;
+    float px = 140, py = 490, timeSec = 0, dashCd = 0;
     bool flip = false, moving = false;
+    bool hasCoat = false, hasBoots = false;
 
+    float copX = 700, copDir = 1.0f;
+    std::vector<Car> cars;
     std::vector<Shop> shops;
     std::vector<std::string> dlgLines;
     int dlgIdx = 0;
     State nextAfterDlg = State::STREET;
 
-    float lpCursor = 0.0f, lpDir = 1.6f;
-    std::string safeSecret = "7391", safeInput = "";
-    std::string safeHint = "ENTER 4 DIGITS";
+    float lpCursor = 0.0f, lpDir = 1.7f;
+    std::string safeSecret = "7391", safeInput = "", safeHint = "";
 
-    std::string bossName = "DON CORD";
+    std::string bossName = "ОХРАННИК";
     float bx = 960, by = 360, bTimer = 0;
-    int bossHp = 180, bossMaxHp = 180;
+    int bossHp = 150, bossMaxHp = 150;
     std::vector<Bullet> bullets;
 };
+
+inline void drawCtwHud(SDL_Renderer* r, const GameData& g) {
+    // Левый верхний угол: статус-бары как в GTA CTW
+    UI::drawBox(r, 16, 12, 310, 56, UI::COL_PANEL, UI::COL_ORANGE);
+    UI::drawText(r, "АКТ " + std::to_string(g.act) + " // СТИЧ-КРИК",
+                 28, 20, 2, UI::COL_ORANGE);
+    std::string gear = "ШМОТ: ";
+    if (g.hasCoat) gear += "[ПЛАЩ] ";
+    if (g.hasBoots) gear += "[ТАБИ]";
+    if (!g.hasCoat && !g.hasBoots) gear += "НЕТ";
+    UI::drawText(r, gear, 28, 44, 2, UI::COL_CYAN);
+
+    // Правый верхний угол: Кэш, сердечки HP, иконка клинков и звёзды
+    UI::drawBox(r, 930, 12, 334, 72, UI::COL_PANEL, UI::COL_ORANGE);
+    UI::drawText(r, "$" + std::to_string(g.cash),
+                 946, 20, 3, UI::COL_GREEN);
+
+    int hearts = (g.hp + 19) / 20;
+    for (int i = 0; i < 5; ++i) {
+        SDL_Color hc = (i < hearts) ? UI::COL_RED : UI::COL_DIM;
+        UI::fillRect(r, 946 + i * 24, 52, 18, 16, hc);
+    }
+    // Звёзды розыска
+    for (int i = 0; i < 3; ++i) {
+        SDL_Color sc = (i < g.wanted) ? UI::COL_ORANGE : UI::COL_DIM;
+        UI::drawText(r, "*", 1080 + i * 18, 22, 2, sc);
+    }
+    // Иконка оружия в зелёной рамке (как винтовка на скрине CTW)
+    UI::drawBox(r, 1155, 20, 96, 54, {15, 25, 18, 255}, UI::COL_GREEN);
+    UI::drawText(r, "КЛИНКИ", 1167, 40, 2, UI::COL_GREEN);
+}
 
 inline void renderScene(SDL_Renderer* r, const GameData& g) {
     UI::fillRect(r, 0, 0, 1280, 720, UI::COL_BG);
 
     if (g.st == State::TITLE) {
-        UI::drawBox(r, 240, 180, 800, 340,
+        UI::drawBox(r, 220, 150, 840, 400,
                     UI::COL_PANEL, UI::COL_ORANGE);
         UI::drawText(r, "CR: CAT ARCHIVE SELLER",
-                     310, 230, 4, UI::COL_ORANGE);
-        UI::drawText(r, "STITCH CREEK // BY CAESAR REVERSE",
-                     320, 290, 2, UI::COL_WHITE);
-        UI::drawText(r, "PRESS [ENTER] TO START",
-                     410, 410, 3, UI::COL_GREEN);
-        Sprites::drawCat(r, 600, 320, 4, false, g.timeSec, true);
+                     310, 200, 4, UI::COL_ORANGE);
+        UI::drawText(r, "НОЧНОЙ СТИЧ-КРИК // BY CAESAR REVERSE",
+                     310, 265, 2, UI::COL_WHITE);
+        UI::drawText(r, "WASD: ХОДЬБА | SHIFT: РЫВОК | E: ВХОД",
+                     320, 315, 2, UI::COL_CYAN);
+        UI::drawText(r, "НАЖМИ [ENTER] ЧТОБЫ НАЧАТЬ РЕЙД",
+                     340, 455, 3, UI::COL_GREEN);
+        Sprites::drawCat(r, 605, 355, 4, false, g.timeSec, true);
         return;
     }
 
-    for (int y = 120; y < 680; y += 40)
-        for (int x = 0; x < 1280; x += 40)
-            Sprites::drawTile(r, (y < 240) ? 1 : 0, x, y, 40);
+    if (g.st == State::INTERIOR || g.st == State::BOSS) {
+        // Интерьер секонд-хенда (пол, вешалки, сейф)
+        UI::fillRect(r, 120, 110, 1040, 560, {34, 28, 34, 255});
+        UI::drawBox(r, 120, 110, 1040, 560, {0,0,0,0}, UI::COL_ORANGE);
+        for (int rx = 200; rx <= 560; rx += 180) {
+            UI::drawBox(r, rx, 160, 120, 40, {55, 40, 45, 255}, UI::COL_DIM);
+            UI::drawText(r, "ВЕШАЛКА", rx + 16, 172, 2, UI::COL_WHITE);
+        }
+        // Сейф в дальнем углу
+        UI::drawBox(r, 960, 170, 110, 110, {22, 24, 30, 255}, UI::COL_GREEN);
+        UI::drawText(r, "СЕЙФ [E]", 970, 215, 2, UI::COL_GREEN);
+    } else {
+        // Улица Стич-Крик
+        Sprites::drawStreetMap(r, g.timeSec);
+        for (size_t i = 0; i < g.shops.size(); ++i) {
+            bool actShop = ((int)i == g.act - 1);
+            Sprites::drawShopBuilding(r, g.shops[i].x, g.shops[i].y,
+                                      g.shops[i].name,
+                                      g.shops[i].robbed, actShop);
+        }
+        for (const auto& c : g.cars)
+            Sprites::drawCar(r, c.x, c.y, c.spd > 0, c.col);
 
-    for (size_t i = 0; i < g.shops.size(); ++i) {
-        const auto& s = g.shops[i];
-        SDL_Color c = s.robbed ? UI::COL_DIM : UI::COL_ORANGE;
-        UI::drawBox(r, s.x - 70, s.y - 80, 160, 90,
-                    {30, 24, 35, 255}, c);
-        UI::drawText(r, s.name, s.x - 60, s.y - 65, 2, c);
-        UI::drawText(r, s.robbed ? "EMPTY" : "[E] RAID",
-                     s.x - 45, s.y - 30, 2, UI::COL_WHITE);
+        Sprites::drawCop(r, (int)g.copX, 495, 4, g.copDir > 0);
+        if (g.act == 1)
+            Sprites::drawDon(r, 380, 215, 4, g.timeSec);
     }
 
-    if (g.act == 1)
-        Sprites::drawDonCord(r, 520, 230, 4, g.timeSec);
     if (g.act == 3)
-        Sprites::drawSilas(r, (int)g.px - 55, (int)g.py + 10, 4);
-
+        Sprites::drawSilas(r, (int)g.px - 52, (int)g.py + 8, 4);
     Sprites::drawCat(r, (int)g.px, (int)g.py, 4,
                      g.flip, g.timeSec, g.moving);
 
     if (g.st == State::BOSS) {
-        Sprites::drawDonCord(r, (int)g.bx, (int)g.by, 5, g.timeSec);
+        if (g.act == 3)
+            Sprites::drawDon(r, (int)g.bx, (int)g.by, 5, g.timeSec);
+        else
+            Sprites::drawCop(r, (int)g.bx, (int)g.by, 5, false);
+
         for (const auto& b : g.bullets) {
             SDL_Color bc = b.fromPlayer ? UI::COL_ORANGE : UI::COL_RED;
-            UI::fillRect(r, (int)b.x, (int)b.y, 12, 6, bc);
+            UI::fillRect(r, (int)b.x, (int)b.y, 14, 6, bc);
         }
-        UI::drawBox(r, 400, 75, 480, 32, UI::COL_PANEL, UI::COL_RED);
-        int barW = (472 * g.bossHp) / g.bossMaxHp;
-        UI::fillRect(r, 404, 79, barW, 24, UI::COL_RED);
-        UI::drawText(r, g.bossName, 415, 83, 2, UI::COL_WHITE);
+        UI::drawBox(r, 400, 96, 480, 32, UI::COL_PANEL, UI::COL_RED);
+        int bw = (472 * g.bossHp) / g.bossMaxHp;
+        UI::fillRect(r, 404, 100, bw, 24, UI::COL_RED);
+        UI::drawText(r, g.bossName, 415, 104, 2, UI::COL_WHITE);
     }
 
-    UI::drawBox(r, 20, 15, 1240, 50, UI::COL_PANEL, UI::COL_ORANGE);
-    std::string hud = "ACT " + std::to_string(g.act) +
-                      " // HP: " + std::to_string(g.hp) +
-                      " // CASH: $" + std::to_string(g.cash);
-    UI::drawText(r, hud, 40, 30, 2, UI::COL_ORANGE);
-    UI::drawText(r, "WASD: MOVE | E: RAID | SPACE: ACTION",
-                 680, 30, 2, UI::COL_WHITE);
+    drawCtwHud(r, g);
 
     if (g.st == State::LOCKPICK) {
         UI::drawBox(r, 340, 240, 600, 200,
                     UI::COL_PANEL, UI::COL_ORANGE);
-        UI::drawText(r, "LOCKPICK: [SPACE] IN GREEN ZONE",
-                     370, 270, 2, UI::COL_WHITE);
+        UI::drawText(r, "ВЗЛОМ ЗАМКА: ЖМИ [ПРОБЕЛ] В ЗЕЛЁНОЙ ЗОНЕ",
+                     365, 270, 2, UI::COL_WHITE);
         UI::fillRect(r, 390, 330, 500, 30, UI::COL_DIM);
         UI::fillRect(r, 580, 330, 120, 30, UI::COL_GREEN);
-        int curX = 390 + (int)(g.lpCursor * 490);
-        UI::fillRect(r, curX, 322, 10, 46, UI::COL_WHITE);
+        int cx = 390 + (int)(g.lpCursor * 490);
+        UI::fillRect(r, cx, 322, 10, 46, UI::COL_WHITE);
     } else if (g.st == State::SAFE) {
-        UI::drawBox(r, 340, 220, 600, 250,
+        UI::drawBox(r, 330, 220, 620, 250,
                     UI::COL_PANEL, UI::COL_ORANGE);
-        UI::drawText(r, "CRACK SAFE (0-9 + ENTER)",
-                     410, 250, 2, UI::COL_ORANGE);
-        UI::drawText(r, g.safeHint, 410, 300, 2, UI::COL_WHITE);
-        UI::drawText(r, "CODE: [ " + g.safeInput + " ]",
-                     460, 360, 3, UI::COL_GREEN);
+        UI::drawText(r, "ВЗЛОМ СЕЙФА (ЦИФРЫ 0-9 + ENTER)",
+                     385, 250, 2, UI::COL_ORANGE);
+        UI::drawText(r, g.safeHint, 385, 300, 2, UI::COL_WHITE);
+        UI::drawText(r, "КОД: [ " + g.safeInput + " ]",
+                     465, 360, 3, UI::COL_GREEN);
     } else if (g.st == State::DIALOG) {
-        UI::drawBox(r, 120, 540, 1040, 140,
+        UI::drawBox(r, 120, 540, 1040, 145,
                     UI::COL_PANEL, UI::COL_ORANGE);
         UI::drawText(r, g.dlgLines[g.dlgIdx],
                      150, 575, 2, UI::COL_WHITE);
-        UI::drawText(r, "PRESS [SPACE] TO CONTINUE...",
-                     150, 630, 2, UI::COL_ORANGE);
+        UI::drawText(r, "НАЖМИ [ПРОБЕЛ] ЧТОБЫ ПРОДОЛЖИТЬ...",
+                     150, 635, 2, UI::COL_ORANGE);
     }
 }
+
