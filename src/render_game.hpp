@@ -40,35 +40,41 @@ struct GameData {
     std::vector<Bullet> bullets;
 };
 
+inline void drawWatermark(SDL_Renderer* r) {
+    // Фирменный бинарный бейдж CAESAR в правом верхнем углу
+    UI::fillRect(r, 1110, 4, 154, 14, {255, 102, 0, 45});
+    UI::drawText(r, "01000011 CAESAR", 1116, 7, 1, UI::COL_ORANGE);
+    // Полупрозрачная вотермарка внизу экрана
+    UI::drawText(r, "BY CAESAR REVERSE // @RECAESARVERSE",
+                 18, 698, 2, {255, 102, 0, 140});
+}
+
 inline void drawCtwHud(SDL_Renderer* r, const GameData& g) {
-    // Левый верхний угол: статус-бары как в GTA CTW
-    UI::drawBox(r, 16, 12, 310, 56, UI::COL_PANEL, UI::COL_ORANGE);
+    UI::drawBox(r, 16, 20, 310, 56, UI::COL_PANEL, UI::COL_ORANGE);
     UI::drawText(r, "АКТ " + std::to_string(g.act) + " // СТИЧ-КРИК",
-                 28, 20, 2, UI::COL_ORANGE);
+                 28, 28, 2, UI::COL_ORANGE);
     std::string gear = "ШМОТ: ";
     if (g.hasCoat) gear += "[ПЛАЩ] ";
     if (g.hasBoots) gear += "[ТАБИ]";
     if (!g.hasCoat && !g.hasBoots) gear += "НЕТ";
-    UI::drawText(r, gear, 28, 44, 2, UI::COL_CYAN);
+    UI::drawText(r, gear, 28, 52, 2, UI::COL_CYAN);
 
-    // Правый верхний угол: Кэш, сердечки HP, иконка клинков и звёзды
-    UI::drawBox(r, 930, 12, 334, 72, UI::COL_PANEL, UI::COL_ORANGE);
+    UI::drawBox(r, 930, 20, 334, 72, UI::COL_PANEL, UI::COL_ORANGE);
     UI::drawText(r, "$" + std::to_string(g.cash),
-                 946, 20, 3, UI::COL_GREEN);
+                 946, 28, 3, UI::COL_GREEN);
 
     int hearts = (g.hp + 19) / 20;
     for (int i = 0; i < 5; ++i) {
         SDL_Color hc = (i < hearts) ? UI::COL_RED : UI::COL_DIM;
-        UI::fillRect(r, 946 + i * 24, 52, 18, 16, hc);
+        UI::fillRect(r, 946 + i * 24, 60, 18, 16, hc);
     }
-    // Звёзды розыска
     for (int i = 0; i < 3; ++i) {
         SDL_Color sc = (i < g.wanted) ? UI::COL_ORANGE : UI::COL_DIM;
-        UI::drawText(r, "*", 1080 + i * 18, 22, 2, sc);
+        UI::drawText(r, "*", 1080 + i * 18, 30, 2, sc);
     }
-    // Иконка оружия в зелёной рамке (как винтовка на скрине CTW)
-    UI::drawBox(r, 1155, 20, 96, 54, {15, 25, 18, 255}, UI::COL_GREEN);
-    UI::drawText(r, "КЛИНКИ", 1167, 40, 2, UI::COL_GREEN);
+    UI::drawBox(r, 1155, 28, 96, 54, {15, 25, 18, 255}, UI::COL_GREEN);
+    UI::drawText(r, "КЛИНКИ", 1167, 48, 2, UI::COL_GREEN);
+    drawWatermark(r);
 }
 
 inline void renderScene(SDL_Renderer* r, const GameData& g) {
@@ -86,22 +92,20 @@ inline void renderScene(SDL_Renderer* r, const GameData& g) {
         UI::drawText(r, "НАЖМИ [ENTER] ЧТОБЫ НАЧАТЬ РЕЙД",
                      340, 455, 3, UI::COL_GREEN);
         Sprites::drawCat(r, 605, 355, 4, false, g.timeSec, true);
+        drawWatermark(r);
         return;
     }
 
     if (g.st == State::INTERIOR || g.st == State::BOSS) {
-        // Интерьер секонд-хенда (пол, вешалки, сейф)
         UI::fillRect(r, 120, 110, 1040, 560, {34, 28, 34, 255});
         UI::drawBox(r, 120, 110, 1040, 560, {0,0,0,0}, UI::COL_ORANGE);
         for (int rx = 200; rx <= 560; rx += 180) {
             UI::drawBox(r, rx, 160, 120, 40, {55, 40, 45, 255}, UI::COL_DIM);
             UI::drawText(r, "ВЕШАЛКА", rx + 16, 172, 2, UI::COL_WHITE);
         }
-        // Сейф в дальнем углу
         UI::drawBox(r, 960, 170, 110, 110, {22, 24, 30, 255}, UI::COL_GREEN);
         UI::drawText(r, "СЕЙФ [E]", 970, 215, 2, UI::COL_GREEN);
     } else {
-        // Улица Стич-Крик
         Sprites::drawStreetMap(r, g.timeSec);
         for (size_t i = 0; i < g.shops.size(); ++i) {
             bool actShop = ((int)i == g.act - 1);
@@ -132,10 +136,10 @@ inline void renderScene(SDL_Renderer* r, const GameData& g) {
             SDL_Color bc = b.fromPlayer ? UI::COL_ORANGE : UI::COL_RED;
             UI::fillRect(r, (int)b.x, (int)b.y, 14, 6, bc);
         }
-        UI::drawBox(r, 400, 96, 480, 32, UI::COL_PANEL, UI::COL_RED);
+        UI::drawBox(r, 400, 102, 480, 32, UI::COL_PANEL, UI::COL_RED);
         int bw = (472 * g.bossHp) / g.bossMaxHp;
-        UI::fillRect(r, 404, 100, bw, 24, UI::COL_RED);
-        UI::drawText(r, g.bossName, 415, 104, 2, UI::COL_WHITE);
+        UI::fillRect(r, 404, 106, bw, 24, UI::COL_RED);
+        UI::drawText(r, g.bossName, 415, 110, 2, UI::COL_WHITE);
     }
 
     drawCtwHud(r, g);
@@ -166,4 +170,5 @@ inline void renderScene(SDL_Renderer* r, const GameData& g) {
                      150, 635, 2, UI::COL_ORANGE);
     }
 }
+
 
