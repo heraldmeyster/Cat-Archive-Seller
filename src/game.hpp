@@ -7,21 +7,26 @@ class Game {
 public:
     GameData d;
 
-    Game() { reset(); }
+    Game() { initWorld(); }
 
-    void reset() {
-        d.act = 1; d.hp = 100; d.cash = 0; d.wanted = 0;
-        d.hasCoat = false; d.hasBoots = false;
-        d.px = 140; d.py = 500;
+    void initWorld() {
         d.shops = {
-            {"СТАРЫЙ БАРХАТ", "ПЛАЩ UNDERPAW", "ЖЕЛЕЗНЫЙ ШОВ", 270, 245, false},
-            {"ТЁМНЫЙ АРХИВ", "САПОГИ 0-23 TABI", "БАРОН ФЕЙК", 640, 245, false},
-            {"СИГАРНЫЙ БУНКЕР", "АРХИВ ДОНА", "ДОН КОРД", 1020, 245, false}
+            {"СТАРЫЙ БАРХАТ", "ПЛАЩ UNDERPAW", "ЖЕЛЕЗНЫЙ ШОВ", 270, 255, false},
+            {"ТЁМНЫЙ АРХИВ", "САПОГИ 0-23 TABI", "БАРОН ФЕЙК", 640, 255, false},
+            {"СИГАРНЫЙ БУНКЕР", "АРХИВ ДОНА", "ДОН КОРД", 1020, 255, false}
         };
         d.cars = {
-            {100, 275, 210.0f, {150, 45, 45, 255}},
+            {100, 280, 210.0f, {150, 45, 45, 255}},
             {900, 445, -240.0f, {45, 110, 75, 255}}
         };
+    }
+
+    void startNewGame() {
+        initWorld();
+        d.act = 1; d.hp = 100; d.cash = 0; d.wanted = 0;
+        d.hasCoat = false; d.hasBoots = false;
+        d.showWardrobe = false; d.paused = false; d.menuHelp = false;
+        d.px = 140; d.py = 490;
         say({
             "СТИЧ-КРИК. НОЧЬ. ТЫ ПРИБЫЛ ЗА АРХИВНЫМ ШМОТОМ.",
             "ЦЕЛЬ: ПОДОЙДИ К 'СТАРЫЙ БАРХАТ' И ЖМИ [E]."
@@ -33,6 +38,18 @@ public:
         d.nextAfterDlg = next; d.st = State::DIALOG;
     }
 
+    void shootAt(int tx, int ty) {
+        if (d.st != State::BOSS || d.paused || d.showWardrobe) return;
+        float sx = d.px + 30, sy = d.py + 30;
+        float ang = std::atan2(ty - sy, tx - sx);
+        d.bullets.push_back({sx, sy, std::cos(ang) * 650,
+                             std::sin(ang) * 650, true});
+        if (d.act == 3) {
+            d.bullets.push_back({sx - 20, sy + 25,
+                std::cos(ang) * 600, std::sin(ang) * 600, true});
+        }
+    }
+
     void openSafe() {
         d.safeInput = "";
         int code = 1000 + (std::rand() % 8999);
@@ -42,10 +59,55 @@ public:
         d.st = State::SAFE;
     }
 
+    void handleMenuKey(SDL_Keycode k) {
+        if (d.menuHelp) {
+            if (k == SDLK_ESCAPE || k == SDLK_RETURN || k == SDLK_SPACE)
+                d.menuHelp = false;
+            return;
+        }
+        int maxOpt = d.paused ? 4 : 3;
+        if (k == SDLK_w || k == SDLK_UP)
+            d.menuIdx = (d.menuIdx + maxOpt - 1) % maxOpt;
+        else if (k == SDLK_s || k == SDLK_DOWN)
+            d.menuIdx = (d.menuIdx + 1) % maxOpt;
+        else if (k == SDLK_ESCAPE && d.paused)
+            d.paused = false;
+        else if (k == SDLK_RETURN || k == SDLK_SPACE) {
+            if (!d.paused) {
+                if (d.menuIdx == 0) startNewGame();
+                else if (d.menuIdx == 1) d.menuHelp = true;
+                else d.quitReq = true;
+            } else {
+                if (d.menuIdx == 0) d.paused = false;
+                else if (d.menuIdx == 1) startNewGame();
+                else if (d.menuIdx == 2) d.menuHelp = true;
+                else d.quitReq = true;
+            }
+        }
+    }
+
     void onKey(SDL_Keycode k) {
-        if (d.st == State::TITLE && k == SDLK_RETURN) reset();
-        else if (d.st == State::DIALOG &&
-                (k == SDLK_SPACE || k == SDLK_RETURN)) {
+        if (d.st == State::TITLE || d.paused) {
+            handleMenuKey(k);
+            return;
+        }
+        if (k == SDLK_ESCAPE) {
+            if (d.showWardrobe) d.showWardrobe = false;
+            else { d.paused = true; d.menuIdx = 0; d.menuHelp = false; }
+            return;
+        }
+        if (k == SDLK_TAB) {
+            d.showWardrobe = !d.showWardrobe;
+            return;
+        }
+        if (d.showWardrobe) {
+            if (k == SDLK_h && d.cash >= 200 && d.hp < 100) {
+                d.cash -= 200; d.hp = 100;
+            }
+            return;
+        }
+        if (d.st == State::DIALOG &&
+           (k == SDLK_SPACE || k == SDLK_RETURN)) {
             if (++d.dlgIdx >= (int)d.dlgLines.size())
                 d.st = d.nextAfterDlg;
         } else if (d.st == State::STREET && k == SDLK_e) {
@@ -53,7 +115,7 @@ public:
             if (t >= 0 && t < (int)d.shops.size()) {
                 float dx = d.px - d.shops[t].x;
                 float dy = d.py - d.shops[t].y;
-                if (dx * dx + dy * dy < 14000) {
+                if (dx * dx + dy * dy < 16000) {
                     d.curShop = t; d.lpCursor = 0.0f;
                     d.st = State::LOCKPICK;
                 }
@@ -68,9 +130,7 @@ public:
         } else if (d.st == State::SAFE) {
             handleSafeKey(k);
         } else if (d.st == State::BOSS && k == SDLK_SPACE) {
-            d.bullets.push_back({d.px + 30, d.py + 20, 620, 0, true});
-            if (d.act == 3)
-                d.bullets.push_back({d.px + 20, d.py + 70, 580, -30, true});
+            shootAt(d.mouseX, d.mouseY);
         }
     }
 
@@ -82,7 +142,7 @@ public:
         } else if (k == SDLK_RETURN && d.safeInput.size() == 4) {
             if (d.safeInput == d.safeSecret) {
                 d.bossName = d.shops[d.curShop].bossName;
-                d.bossHp = d.bossMaxHp = 110 + d.act * 35;
+                d.bossHp = d.bossMaxHp = 120 + d.act * 40;
                 d.bx = 960; d.by = 360; d.px = 240; d.py = 360;
                 d.bullets.clear(); d.st = State::BOSS;
             } else {
@@ -103,7 +163,7 @@ public:
         if (d.act == 1) {
             d.hasCoat = true; d.act = 2;
             say({
-                "ТЫ ЗАБРАЛ ПЛАЩ UNDERPAW (+СКОРОСТЬ)!",
+                "ТЫ ЗАБРАЛ ПЛАЩ UNDERPAW (+СКОРОСТЬ)! СМ. [TAB]",
                 "ДОН КОРД: ХОРОШ, КОТ. ТЕПЕРЬ ТЫ НА МЕНЯ ПАШЕШЬ.",
                 "ДОН КОРД: ОБНЕСИ 'ТЁМНЫЙ АРХИВ' ПО ЦЕНТРУ УЛИЦЫ."
             }, State::STREET);
@@ -115,6 +175,7 @@ public:
                 "САЙЛАС: БЕРЁМ ЕГО 'СИГАРНЫЙ БУНКЕР' ВДВОЁМ!"
             }, State::STREET);
         } else {
+            d.menuIdx = 0;
             say({
                 "ДОН КОРД ПОВЕРЖЕН! ВЕСЬ АРХИВ СТИЧ-КРИК ТВОЙ.",
                 "CAESAR REVERSE // ПОБЕДА! НАЖМИ [ПРОБЕЛ]."
@@ -123,6 +184,7 @@ public:
     }
 
     void update(float dt, const Uint8* keys) {
+        if (d.paused || d.showWardrobe) return;
         d.timeSec += dt;
         if (d.dashCd > 0) d.dashCd -= dt;
 
@@ -130,7 +192,14 @@ public:
             c.x += c.spd * dt;
             if (c.spd > 0 && c.x > 1350) c.x = -120;
             if (c.spd < 0 && c.x < -140) c.x = 1320;
+            if (d.st == State::STREET &&
+                std::abs(d.px - c.x - 40) < 55 &&
+                std::abs(d.py - c.y - 10) < 35) {
+                d.hp -= 10; d.py += (c.spd > 0) ? -45 : 45;
+            }
         }
+        if (d.st == State::TITLE) return;
+
         d.copX += d.copDir * 110.0f * dt;
         if (d.copX > 1100) d.copDir = -1.0f;
         if (d.copX < 180) d.copDir = 1.0f;
@@ -138,7 +207,7 @@ public:
         if (d.st == State::STREET || d.st == State::INTERIOR ||
             d.st == State::BOSS) {
             float vx = 0, vy = 0;
-            float spd = d.hasCoat ? 290.0f : 230.0f;
+            float spd = d.hasCoat ? 295.0f : 230.0f;
             if (keys[SDL_SCANCODE_LSHIFT] && d.dashCd <= 0) {
                 spd *= 2.4f; d.dashCd = 0.6f;
             }
@@ -163,6 +232,10 @@ public:
             if (d.lpCursor < 0.0f) { d.lpCursor = 0.0f; d.lpDir = 1.7f; }
         }
         if (d.st == State::BOSS) updateBoss(dt);
+        if (d.hp <= 0 && d.st != State::DIALOG) {
+            d.menuIdx = 0;
+            say({"ТЕБЯ ПОТРАТИЛИ В СТИЧ-КРИК. ЖМИ [ПРОБЕЛ]."}, State::TITLE);
+        }
     }
 
     void updateBoss(float dt) {
@@ -179,16 +252,13 @@ public:
             b.x += b.vx * dt; b.y += b.vy * dt;
             if (b.fromPlayer && std::abs(b.x - d.bx) < 42 &&
                 std::abs(b.y - d.by) < 52) {
-                d.bossHp -= 15; b.x = -999;
+                d.bossHp -= 16; b.x = -999;
             } else if (!b.fromPlayer && std::abs(b.x - d.px) < 30 &&
                        std::abs(b.y - d.py) < 40) {
                 d.hp -= dmgTaken; b.x = -999;
             }
         }
-        if (d.hp <= 0)
-            say({"ТЕБЯ ПОТРАТИЛИ В СТИЧ-КРИК. ЖМИ [ПРОБЕЛ]."}, State::TITLE);
-        else if (d.bossHp <= 0)
-            finishAct();
+        if (d.bossHp <= 0) finishAct();
     }
 
     void render(SDL_Renderer* r) { renderScene(r, d); }
