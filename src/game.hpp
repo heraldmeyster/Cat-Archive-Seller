@@ -156,6 +156,7 @@ public:
     void render(SDL_Renderer* r) { renderScene(r, d); }
 };
 
+
         if (d.bossHp <= 0) finishAct();
     }
 
